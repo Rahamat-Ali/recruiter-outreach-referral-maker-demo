@@ -1,0 +1,29 @@
+
+const $=id=>document.getElementById(id);const FIELDS=["role", "company", "background", "contact"];const SECTIONS=["Recruiter email", "LinkedIn DM (short)", "Referral request", "Follow-up (once)", "Outreach checklist"];const SAMPLES=[{"role": "Product Designer", "company": "Fintech startup", "background": "3 years UI, portfolio of fintech apps", "contact": "Sarah, alumni"}, {"role": "Developer", "company": "SaaS company", "background": "React projects, GitHub portfolio", "contact": "Tanvir, former colleague"}, {"role": "মার্কেটার", "company": "Agency", "background": "২ বছর সোশ্যাল মিডিয়া", "contact": "রফিক ভাই"}];
+const KEY='clt_recruiter-outreach-referral-maker';let lastText='';
+function settings(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
+function badge(){const s=settings(),on=!!s.apiKey,t=on?'🟢 Live AI Active ('+(s.provider==='openai'?'OpenAI':'Gemini')+')':'🟡 Free Demo Mode';['modeBadge','modeBadge2'].forEach(id=>{const e=$(id);e.textContent=t;e.className='badge '+(on?'badge-live':'badge-demo')})}
+function vals(){const v={};FIELDS.forEach(f=>v[f]=$(f).value.trim());v.language=$('language').value;v.tone=$('tone').value;return v}
+function demo(v){ return [`Subject: ${v.role} application — ${String(v.background).slice(0,40)}\n\nHi ${v.contact||'[name]'}, I am applying for ${v.role} at ${v.company||'[company]'}. Background: ${v.background}. Resume attached — grateful for a look.`,
+`Hi ${v.contact||'[name]'}, I applied for ${v.role} at ${v.company||'[company]'} (${String(v.background).slice(0,50)}). Would you be open to pointing me to the right person? Thanks!`,
+`Hi ${v.contact||'[name]'}, I am applying for ${v.role} at ${v.company||'[company]'} and saw you work there. If you are comfortable, a referral would mean a lot — happy to share my resume and a short summary to make it easy. No pressure at all.`,
+`Hi ${v.contact||'[name]'}, gentle follow-up on my ${v.role} application. Still very interested — happy to share more. Thanks for your time. (Send at most once, after 7-10 days.)`,
+`Personalise, one clear ask, attach resume, follow up once max, thank them either way. Never mass-spam or invent a connection.`]; }
+function render(parts){lastText=parts.map((p,i)=>SECTIONS[i]+'\n'+p).join('\n\n');$('results').innerHTML=parts.map((p,i)=>`<article class="result-card"><h3>${SECTIONS[i]}</h3><pre>${p.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre><button class="btn btn-ghost copy-one" data-i="${i}" type="button">Copy</button></article>`).join('');$('resultsSection').classList.remove('hidden');document.querySelectorAll('.copy-one').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(parts[+b.dataset.i]))}
+async function ai(v){const s=settings();const prompt=`You are $Recruiter Outreach & Referral Maker. Language: ${v.language}. Tone: ${v.tone}. Inputs: ${JSON.stringify(v)}. Return exactly ${SECTIONS.length} sections separated by lines starting with ## and these titles: ${SECTIONS.join(' | ')}. Honest only: never invent experience, numbers, offers or guarantees.`;
+ if(s.provider==='openai'){const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.apiKey},body:JSON.stringify({model:s.model||'gpt-4o-mini',messages:[{role:'user',content:prompt}]})});if(!r.ok)throw new Error('OpenAI key error ('+r.status+'). Check your key.');const j=await r.json();return j.choices[0].message.content}
+ for(const m of [s.model||'gemini-2.5-flash','gemini-1.5-flash']){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${s.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});if(r.ok){const j=await r.json();return j.candidates[0].content.parts.map(p=>p.text).join('')}if(m==='gemini-1.5-flash')throw new Error('Gemini key error ('+r.status+'). Check your key in Settings.')}}
+function parseAI(t){const parts=t.split(/^##\s*/m).filter(Boolean).map(x=>x.replace(/^[^\n]*\n/,'').trim());return parts.length>=2?parts.slice(0,SECTIONS.length):[t]}
+async function generate(e){if(e)e.preventDefault();const v=vals();if(!v[FIELDS[0]]){$('status').textContent='Please fill the first field / example try করুন।';return}$('errorBanner').classList.add('hidden');$('status').textContent='Generating…';
+ if(settings().apiKey){try{render(parseAI(await ai(v)));$('status').textContent='Done — Live AI result.';return}catch(err){$('errorBanner').textContent='⚠ '+err.message+' Showing demo result instead.';$('errorBanner').classList.remove('hidden')}}
+ render(demo(v));$('status').textContent='Done — demo result. Add API key for Live AI in any language.'}
+$('generatorForm').addEventListener('submit',generate);$('regenerate').onclick=()=>generate();
+$('copyAll').onclick=()=>navigator.clipboard.writeText(lastText);
+$('downloadTxt').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastText],{type:'text/plain'}));a.download='recruiter-outreach-referral-maker.txt';a.click()};
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{const s=SAMPLES[+c.dataset.sample];FIELDS.forEach(f=>$(f).value=s[f]||'');generate()});
+$('openSettings').onclick=()=>{const s=settings();$('provider').value=s.provider||'gemini';$('apiKey').value=s.apiKey||'';$('model').value=s.model||'';$('settingsModal').classList.remove('hidden')};
+$('closeSettings').onclick=()=>$('settingsModal').classList.add('hidden');
+$('toggleKey').onclick=()=>$('apiKey').type=$('apiKey').type==='password'?'text':'password';
+$('saveSettings').onclick=()=>{localStorage.setItem(KEY,JSON.stringify({provider:$('provider').value,apiKey:$('apiKey').value.trim(),model:$('model').value.trim()}));badge();$('settingsStatus').textContent='Saved.'};
+$('clearKey').onclick=()=>{localStorage.removeItem(KEY);$('apiKey').value='';badge()};
+badge();
